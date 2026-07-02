@@ -1,37 +1,21 @@
-# Base image
-FROM node:20-bookworm-slim
+# Overlay build: layer the plugin/query fixes onto the official stable image.
+#
+# Why not a full source build? Pointing a workflow at a fork forces
+# `docker build` from this Dockerfile on every run. Building from source
+# (apt + google-chrome + ruby + `npm ci`) takes ~25 min and intermittently
+# hangs on the dpkg "Processing triggers for systemd" step on GitHub-hosted
+# runners.
+#
+# Instead we start FROM the exact stable image that lowlighter/metrics@v3.34
+# (a.k.a. @latest) already runs, and copy only the patched files over it.
+# Plugin logic (*.mjs) and GraphQL queries (*.graphql) are read from
+# source/plugins/** at runtime (see source/app/metrics/setup.mjs); `npm run
+# build` only regenerates docs/tests, so no rebuild is required for these
+# changes to take effect. Result: a ~1-2 min build with identical stable
+# runtime behaviour, plus the achievements/activity/habits fixes.
+FROM ghcr.io/lowlighter/metrics:v3.34
 
-# Copy repository
-COPY . /metrics
-WORKDIR /metrics
-
-# Setup
-RUN chmod +x /metrics/source/app/action/index.mjs \
-  # Install latest chrome dev package, fonts to support major charsets and skip chromium download on puppeteer install
-  # Based on https://github.com/GoogleChrome/puppeteer/blob/master/docs/troubleshooting.md#running-puppeteer-in-docker
-  && apt-get update \
-  && apt-get install -y wget gnupg ca-certificates libgconf-2-4 \
-  && wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub | apt-key add - \
-  && sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google.list' \
-  && apt-get update \
-  && apt-get install -y google-chrome-stable fonts-ipafont-gothic fonts-wqy-zenhei fonts-thai-tlwg fonts-kacst fonts-freefont-ttf libxss1 libx11-xcb1 libxtst6 lsb-release --no-install-recommends \
-  # Install deno for miscellaneous scripts
-  && apt-get install -y curl unzip \
-  && curl -fsSL https://deno.land/x/install/install.sh | DENO_INSTALL=/usr/local sh \
-  # Install ruby to support github licensed gem
-  && apt-get install -y ruby-full git g++ cmake pkg-config libssl-dev xz-utils \
-  && gem install licensed \
-  # Install python for node-gyp
-  && apt-get install -y python3 \
-  # Clean apt/lists
-  && rm -rf /var/lib/apt/lists/* \
-  # Install node modules and rebuild indexes
-  && npm ci \
-  && npm run build
-
-# Environment variables
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD true
-ENV PUPPETEER_BROWSER_PATH "google-chrome-stable"
-
-# Execute GitHub action
-ENTRYPOINT node /metrics/source/app/action/index.mjs
+COPY source/plugins/activity/index.mjs                        /metrics/source/plugins/activity/index.mjs
+COPY source/plugins/habits/index.mjs                          /metrics/source/plugins/habits/index.mjs
+COPY source/plugins/achievements/queries/achievements.graphql /metrics/source/plugins/achievements/queries/achievements.graphql
+COPY source/plugins/achievements/list/users.mjs               /metrics/source/plugins/achievements/list/users.mjs
