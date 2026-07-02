@@ -103,8 +103,8 @@ export default async function({list, login, data, computed, imports, graphql, qu
 
   //Gister
   {
-    const value = user.gists.totalCount
-    const unlock = user.gists.nodes?.shift()
+    const value = user.gists?.totalCount ?? 0
+    const unlock = user.gists?.nodes?.shift()
 
     list.push({
       title: "Gister",

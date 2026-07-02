@@ -68,13 +68,6 @@ query AchievementsDefault {
       #}
       totalCount
     }
-    gists(first: 1, orderBy: {field: CREATED_AT, direction: ASC}) {
-      nodes {
-        createdAt
-        name
-      }
-      totalCount
-    }
     starredRepositories {
       totalCount
     }
